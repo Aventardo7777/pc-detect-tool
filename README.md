@@ -75,7 +75,7 @@
 
 ```bash
 # 克隆项目
-git clone https://aventardo7777.github.io/pc-detect-tool/
+git clone  https://aventardo7777.github.io/pc-detect-tool/
 
 # 进入目录
 cd pc-detect-tool
