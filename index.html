@@ -1,0 +1,2147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>超能检测 - 网页版电脑性能检测工具</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          bg:       'hsl(240 20% 8%)',
+          surface:  'hsl(240 18% 12%)',
+          'surface-2': 'hsl(240 16% 16%)',
+          text:     'hsl(220 15% 92%)',
+          'text-muted': 'hsl(220 10% 60%)',
+          primary:  'hsl(260 90% 65%)',
+          secondary:'hsl(200 95% 60%)',
+          accent:   'hsl(280 90% 70%)',
+          success:  'hsl(150 80% 55%)',
+          warning:  'hsl(40 95% 60%)',
+          danger:   'hsl(0 90% 65%)',
+          border:   'hsl(240 15% 22%)',
+        },
+        fontFamily: {
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        },
+        animation: {
+          'scan': 'scan 2s linear infinite',
+          'pulse-glow': 'pulseGlow 2s ease-in-out infinite',
+          'float': 'float 3s ease-in-out infinite',
+          'gradient': 'gradient 8s ease infinite',
+          'spin-slow': 'spin 3s linear infinite',
+        },
+        keyframes: {
+          scan: {
+            '0%':   { transform: 'translateY(-100%)' },
+            '100%': { transform: 'translateY(100%)' },
+          },
+          pulseGlow: {
+            '0%, 100%': { boxShadow: '0 0 20px hsla(260, 90%, 65%, 0.4)' },
+            '50%':      { boxShadow: '0 0 40px hsla(260, 90%, 65%, 0.8)' },
+          },
+          float: {
+            '0%, 100%': { transform: 'translateY(0)' },
+            '50%':      { transform: 'translateY(-8px)' },
+          },
+          gradient: {
+            '0%, 100%': { backgroundPosition: '0% 50%' },
+            '50%':      { backgroundPosition: '100% 50%' },
+          },
+        },
+      }
+    }
+  };
+</script>
+<style>
+  /* ===== 防御性底模 ===== */
+  *, *::before, *::after { box-sizing: border-box; }
+  img, video { max-width: 100%; height: auto; display: block; }
+  body { overflow-wrap: break-word; }
+
+  /* ===== 全局样式 ===== */
+  body {
+    background: hsl(240 20% 8%);
+    color: hsl(220 15% 92%);
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* 背景网格 + 光晕 */
+  .bg-tech {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse at 20% 0%, hsla(260, 90%, 60%, 0.15) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 100%, hsla(200, 95%, 55%, 0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 50%, hsla(280, 90%, 65%, 0.08) 0%, transparent 60%);
+  }
+  .bg-grid {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-image:
+      linear-gradient(hsla(240, 15%, 30%, 0.3) 1px, transparent 1px),
+      linear-gradient(90deg, hsla(240, 15%, 30%, 0.3) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
+  }
+
+  /* ===== 渐变文字 ===== */
+  .text-gradient {
+    background: linear-gradient(135deg, hsl(260, 90%, 70%), hsl(200, 95%, 65%), hsl(280, 90%, 70%));
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradient 6s ease infinite;
+  }
+
+  /* ===== 玻璃卡片 ===== */
+  .glass-card {
+    background: linear-gradient(135deg, hsla(240, 18%, 14%, 0.8), hsla(240, 16%, 10%, 0.6));
+    border: 1px solid hsla(240, 15%, 28%, 0.6);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    position: relative;
+    overflow: hidden;
+  }
+  .glass-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, hsla(260, 90%, 70%, 0.6), transparent);
+  }
+
+  /* ===== 扫描线动画 ===== */
+  .scan-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, hsla(200, 100%, 70%, 0.8), transparent);
+    box-shadow: 0 0 20px hsla(200, 100%, 70%, 0.6);
+    animation: scan 2.5s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes scan {
+    0%   { top: 0%; opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+
+  /* ===== 进度条 ===== */
+  .progress-bar {
+    height: 8px;
+    background: hsla(240, 15%, 20%, 0.8);
+    border-radius: 999px;
+    overflow: hidden;
+    position: relative;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, hsl(260, 90%, 65%), hsl(200, 95%, 60%));
+    border-radius: 999px;
+    transition: width 0.4s ease;
+    position: relative;
+  }
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, hsla(0, 0%, 100%, 0.3), transparent);
+    animation: shimmer 2s infinite;
+  }
+  @keyframes shimmer {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+
+  /* ===== 数字滚动容器 ===== */
+  .score-number {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+
+  /* ===== 发光按钮 ===== */
+  .btn-glow {
+    position: relative;
+    background: linear-gradient(135deg, hsl(260, 90%, 60%), hsl(200, 95%, 55%));
+    color: white;
+    font-weight: 600;
+    border-radius: 12px;
+    padding: 14px 32px;
+    transition: all 0.3s ease;
+    overflow: hidden;
+  }
+  .btn-glow:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 40px hsla(260, 90%, 65%, 0.5);
+  }
+  .btn-glow:active {
+    transform: translateY(0);
+  }
+  .btn-glow:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* ===== Tab 导航 ===== */
+  .nav-tab {
+    position: relative;
+    padding: 10px 20px;
+    color: hsl(220 10% 60%);
+    cursor: pointer;
+    transition: color 0.3s ease;
+    border-radius: 8px;
+    font-weight: 500;
+  }
+  .nav-tab:hover {
+    color: hsl(220 15% 92%);
+  }
+  .nav-tab.active {
+    color: hsl(260, 90%, 75%);
+    background: hsla(260, 90%, 65%, 0.1);
+  }
+  .nav-tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 20%;
+    right: 20%;
+    height: 2px;
+    background: linear-gradient(90deg, hsl(260, 90%, 70%), hsl(200, 95%, 65%));
+    border-radius: 2px;
+  }
+
+  /* ===== 硬件项 ===== */
+  .hw-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid hsla(240, 15%, 22%, 0.6);
+  }
+  .hw-item:last-child { border-bottom: none; }
+  .hw-label {
+    color: hsl(220 10% 60%);
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .hw-value {
+    color: hsl(220 15% 92%);
+    font-weight: 500;
+    font-size: 14px;
+    text-align: right;
+    break-words: anywhere;
+    max-width: 60%;
+  }
+
+  /* ===== 评级徽章 ===== */
+  .rating-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  /* ===== 雷达图容器 ===== */
+  #radarChart {
+    width: 100% !important;
+    max-height: 360px;
+  }
+
+  /* ===== 加载动画 ===== */
+  .loader-ring {
+    width: 48px;
+    height: 48px;
+    border: 3px solid hsla(240, 15%, 30%, 0.6);
+    border-top-color: hsl(260, 90%, 70%);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ===== 粒子背景 canvas ===== */
+  #particleCanvas {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.4;
+  }
+
+  /* ===== 滚动条 ===== */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: hsl(240 18% 10%); }
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(hsl(260, 60%, 40%), hsl(200, 60%, 40%));
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(hsl(260, 70%, 50%), hsl(200, 70%, 50%));
+  }
+
+  /* ===== 脉冲点 ===== */
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: hsl(150, 80%, 55%);
+    box-shadow: 0 0 0 0 hsla(150, 80%, 55%, 0.7);
+    animation: pulseDot 2s infinite;
+  }
+  @keyframes pulseDot {
+    0%   { box-shadow: 0 0 0 0 hsla(150, 80%, 55%, 0.7); }
+    70%  { box-shadow: 0 0 0 10px hsla(150, 80%, 55%, 0); }
+    100% { box-shadow: 0 0 0 0 hsla(150, 80%, 55%, 0); }
+  }
+
+  /* ===== 页面切换动画 ===== */
+  .page-section {
+    animation: fadeInUp 0.5s ease;
+  }
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== 跑分进度步骤 ===== */
+  .step-item {
+    position: relative;
+    padding-left: 28px;
+  }
+  .step-item::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 6px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: hsla(240, 15%, 30%, 0.8);
+    border: 2px solid hsla(240, 15%, 40%, 0.8);
+  }
+  .step-item.active::before {
+    background: hsl(260, 90%, 65%);
+    border-color: hsl(260, 90%, 80%);
+    box-shadow: 0 0 10px hsla(260, 90%, 65%, 0.8);
+  }
+  .step-item.done::before {
+    background: hsl(150, 80%, 55%);
+    border-color: hsl(150, 80%, 70%);
+  }
+  .step-item::after {
+    content: '';
+    position: absolute;
+    left: 12px;
+    top: 20px;
+    bottom: -12px;
+    width: 2px;
+    background: hsla(240, 15%, 25%, 0.6);
+  }
+  .step-item:last-child::after { display: none; }
+</style>
+</head>
+<body>
+
+<!-- 背景层 -->
+<div class="bg-tech"></div>
+<div class="bg-grid"></div>
+<canvas id="particleCanvas"></canvas>
+
+<!-- 顶部导航 -->
+<header class="sticky top-0 z-50 backdrop-blur-xl bg-bg/70 border-b border-border/50">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex items-center justify-between h-16">
+      <!-- Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-xl shadow-lg shadow-primary/30">
+          ⚡
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-gradient leading-tight">超能检测</h1>
+          <p class="text-[11px] text-text-muted leading-tight">SUPER DETECT</p>
+        </div>
+      </div>
+      <!-- 导航 Tabs -->
+      <nav class="hidden md:flex items-center gap-1">
+        <div class="nav-tab active" data-tab="home">🏠 首页</div>
+        <div class="nav-tab" data-tab="hardware">🔧 硬件信息</div>
+        <div class="nav-tab" data-tab="benchmark">🚀 性能测试</div>
+        <div class="nav-tab" data-tab="ai-eval">🤖 AI 评估</div>
+      </nav>
+      <!-- 状态指示 -->
+      <div class="flex items-center gap-2">
+        <span class="pulse-dot"></span>
+        <span class="text-xs text-text-muted hidden sm:inline" id="statusText">检测就绪</span>
+      </div>
+    </div>
+    <!-- 移动端 Tab -->
+    <nav class="md:hidden flex items-center gap-1 pb-3 overflow-x-auto -mx-1 px-1">
+      <div class="nav-tab active flex-shrink-0 text-sm" data-tab="home">🏠 首页</div>
+      <div class="nav-tab flex-shrink-0 text-sm" data-tab="hardware">🔧 硬件</div>
+      <div class="nav-tab flex-shrink-0 text-sm" data-tab="benchmark">🚀 跑分</div>
+      <div class="nav-tab flex-shrink-0 text-sm" data-tab="ai-eval">🤖 AI评估</div>
+    </nav>
+  </div>
+</header>
+
+<!-- 主内容区 -->
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+  <!-- ========== 首页 ========== -->
+  <section id="page-home" class="page-section">
+    <!-- Hero 区 -->
+    <div class="glass-card rounded-2xl p-8 md:p-12 mb-8 relative overflow-hidden">
+      <div class="scan-line"></div>
+      <div class="grid md:grid-cols-2 gap-8 items-center">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/30 text-primary text-sm mb-4">
+            <span class="pulse-dot" style="width:6px;height:6px;"></span>
+            在线检测 · 无需安装
+          </div>
+          <h2 class="text-3xl md:text-5xl font-bold mb-4 leading-tight">
+            <span class="text-gradient">一键检测</span><br>
+            你的电脑性能
+          </h2>
+          <p class="text-text-muted mb-6 text-base md:text-lg leading-relaxed">
+            基于浏览器 API 的全方位硬件检测与性能跑分，<br class="hidden sm:block">
+            AI 智能评估你的电脑等级，给出专业升级建议。
+          </p>
+          <div class="flex flex-wrap gap-3">
+            <button class="btn-glow" onclick="startFullScan()">
+              ⚡ 立即开始检测
+            </button>
+            <button class="px-6 py-3.5 rounded-xl border border-border bg-surface-2/50 hover:bg-surface-2 transition-colors text-sm font-medium" onclick="switchTab('benchmark')">
+              🚀 直接跑分
+            </button>
+          </div>
+        </div>
+        <!-- 右侧：综合分数展示 -->
+        <div class="flex justify-center">
+          <div class="relative w-64 h-64 md:w-72 md:h-72">
+            <!-- 外圈光晕 -->
+            <div class="absolute inset-0 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 blur-2xl animate-pulse"></div>
+            <!-- 环形进度 -->
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 200 200">
+              <defs>
+                <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="hsl(260, 90%, 70%)"/>
+                  <stop offset="50%" stop-color="hsl(200, 95%, 65%)"/>
+                  <stop offset="100%" stop-color="hsl(280, 90%, 70%)"/>
+                </linearGradient>
+              </defs>
+              <circle cx="100" cy="100" r="85" fill="none" stroke="hsla(240, 15%, 25%, 0.6)" stroke-width="10"/>
+              <circle id="scoreRing" cx="100" cy="100" r="85" fill="none" stroke="url(#scoreGrad)"
+                stroke-width="10" stroke-linecap="round"
+                stroke-dasharray="534" stroke-dashoffset="534"
+                style="transition: stroke-dashoffset 1.5s ease; filter: drop-shadow(0 0 8px hsla(260, 90%, 70%, 0.6));"/>
+            </svg>
+            <!-- 中心文字 -->
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <div class="text-text-muted text-sm mb-1">综合评分</div>
+              <div class="text-5xl md:text-6xl font-bold text-gradient score-number" id="homeTotalScore">--</div>
+              <div class="text-text-muted text-sm mt-1" id="homeRating">等待检测</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 功能卡片 -->
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div class="glass-card rounded-xl p-5 hover:border-primary/40 transition-all cursor-pointer group" onclick="switchTab('hardware')">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/30 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
+          🔧
+        </div>
+        <h3 class="font-semibold mb-1">硬件信息</h3>
+        <p class="text-text-muted text-sm">CPU / GPU / 内存 / 存储 全面检测</p>
+      </div>
+      <div class="glass-card rounded-xl p-5 hover:border-secondary/40 transition-all cursor-pointer group" onclick="switchTab('benchmark')">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-secondary/20 to-secondary/5 border border-secondary/30 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
+          🚀
+        </div>
+        <h3 class="font-semibold mb-1">性能测试</h3>
+        <p class="text-text-muted text-sm">CPU / GPU / 内存 专业跑分</p>
+      </div>
+      <div class="glass-card rounded-xl p-5 hover:border-accent/40 transition-all cursor-pointer group" onclick="switchTab('ai-eval')">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-accent/20 to-accent/5 border border-accent/30 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
+          🤖
+        </div>
+        <h3 class="font-semibold mb-1">AI 评估</h3>
+        <p class="text-text-muted text-sm">智能评级 · 优势短板分析</p>
+      </div>
+      <div class="glass-card rounded-xl p-5 hover:border-success/40 transition-all cursor-pointer group" onclick="startFullScan()">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-success/20 to-success/5 border border-success/30 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
+          ⚡
+        </div>
+        <h3 class="font-semibold mb-1">一键全测</h3>
+        <p class="text-text-muted text-sm">检测 + 跑分 + 评估 一气呵成</p>
+      </div>
+    </div>
+
+    <!-- 快速信息 -->
+    <div class="grid md:grid-cols-3 gap-4">
+      <div class="glass-card rounded-xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-text-muted text-sm">🖥️ 操作系统</span>
+          <span class="text-xs text-text-muted">已检测</span>
+        </div>
+        <div class="text-lg font-semibold" id="quickOS">检测中...</div>
+      </div>
+      <div class="glass-card rounded-xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-text-muted text-sm">🧠 CPU 核心</span>
+          <span class="text-xs text-text-muted">已检测</span>
+        </div>
+        <div class="text-lg font-semibold" id="quickCPU">检测中...</div>
+      </div>
+      <div class="glass-card rounded-xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-text-muted text-sm">💾 内存容量</span>
+          <span class="text-xs text-text-muted">已检测</span>
+        </div>
+        <div class="text-lg font-semibold" id="quickRAM">检测中...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 硬件信息页 ========== -->
+  <section id="page-hardware" class="page-section hidden">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold text-gradient">硬件信息检测</h2>
+        <p class="text-text-muted text-sm mt-1">基于浏览器 API 获取的硬件配置信息</p>
+      </div>
+      <button class="px-4 py-2 rounded-lg border border-border bg-surface-2 hover:bg-surface-2/80 text-sm transition-colors" onclick="detectHardware()">
+        🔄 重新检测
+      </button>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-6">
+      <!-- CPU -->
+      <div class="glass-card rounded-xl p-6 relative">
+        <div class="scan-line" style="animation-duration: 3s;"></div>
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center text-xl">🧠</div>
+          <div>
+            <h3 class="font-semibold text-lg">处理器 (CPU)</h3>
+            <p class="text-text-muted text-xs">中央处理器信息</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">📋 型号</span>
+            <span class="hw-value" id="hw-cpu-model">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🧮 核心 / 线程</span>
+            <span class="hw-value" id="hw-cpu-cores">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">⚡ 预估主频</span>
+            <span class="hw-value" id="hw-cpu-speed">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🏗️ 架构</span>
+            <span class="hw-value" id="hw-cpu-arch">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- GPU -->
+      <div class="glass-card rounded-xl p-6 relative">
+        <div class="scan-line" style="animation-duration: 3.5s;"></div>
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-secondary/30 to-secondary/10 flex items-center justify-center text-xl">🎮</div>
+          <div>
+            <h3 class="font-semibold text-lg">显卡 (GPU)</h3>
+            <p class="text-text-muted text-xs">图形处理器信息</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">📋 型号</span>
+            <span class="hw-value" id="hw-gpu-model">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🏭 厂商</span>
+            <span class="hw-value" id="hw-gpu-vendor">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🖼️ 渲染器</span>
+            <span class="hw-value" id="hw-gpu-renderer">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">📊 WebGL 版本</span>
+            <span class="hw-value" id="hw-gpu-webgl">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 内存 -->
+      <div class="glass-card rounded-xl p-6 relative">
+        <div class="scan-line" style="animation-duration: 2.8s;"></div>
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-accent/30 to-accent/10 flex items-center justify-center text-xl">💾</div>
+          <div>
+            <h3 class="font-semibold text-lg">内存 (RAM)</h3>
+            <p class="text-text-muted text-xs">系统内存信息</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">📦 总容量</span>
+            <span class="hw-value" id="hw-ram-total">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🧩 内存类型</span>
+            <span class="hw-value" id="hw-ram-type">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 存储 -->
+      <div class="glass-card rounded-xl p-6 relative">
+        <div class="scan-line" style="animation-duration: 3.2s;"></div>
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-success/30 to-success/10 flex items-center justify-center text-xl">💿</div>
+          <div>
+            <h3 class="font-semibold text-lg">存储 (Storage)</h3>
+            <p class="text-text-muted text-xs">浏览器可使用存储空间</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">🗂️ 预估总量</span>
+            <span class="hw-value" id="hw-storage-total">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">✅ 已用</span>
+            <span class="hw-value" id="hw-storage-used">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🔓 可用</span>
+            <span class="hw-value" id="hw-storage-free">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 系统 -->
+      <div class="glass-card rounded-xl p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-warning/30 to-warning/10 flex items-center justify-center text-xl">🖥️</div>
+          <div>
+            <h3 class="font-semibold text-lg">操作系统</h3>
+            <p class="text-text-muted text-xs">系统与平台信息</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">🏷️ 系统类型</span>
+            <span class="hw-value" id="hw-os-type">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">📝 版本</span>
+            <span class="hw-value" id="hw-os-version">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🔤 语言</span>
+            <span class="hw-value" id="hw-os-lang">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🌐 平台</span>
+            <span class="hw-value" id="hw-os-platform">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 浏览器 -->
+      <div class="glass-card rounded-xl p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-danger/30 to-danger/10 flex items-center justify-center text-xl">🌐</div>
+          <div>
+            <h3 class="font-semibold text-lg">浏览器</h3>
+            <p class="text-text-muted text-xs">当前浏览器环境</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">🏷️ 名称</span>
+            <span class="hw-value" id="hw-browser-name">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">📝 版本</span>
+            <span class="hw-value" id="hw-browser-version">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🧩 引擎</span>
+            <span class="hw-value" id="hw-browser-engine">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">📱 Cookie</span>
+            <span class="hw-value" id="hw-browser-cookie">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 屏幕 -->
+      <div class="glass-card rounded-xl p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-primary/30 to-secondary/10 flex items-center justify-center text-xl">🖼️</div>
+          <div>
+            <h3 class="font-semibold text-lg">屏幕显示</h3>
+            <p class="text-text-muted text-xs">显示器参数</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">📐 分辨率</span>
+            <span class="hw-value" id="hw-screen-res">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🔍 像素比</span>
+            <span class="hw-value" id="hw-screen-dpr">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🎨 色深</span>
+            <span class="hw-value" id="hw-screen-depth">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">📏 视口尺寸</span>
+            <span class="hw-value" id="hw-screen-viewport">检测中...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 网络 -->
+      <div class="glass-card rounded-xl p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-success/30 to-secondary/10 flex items-center justify-center text-xl">📶</div>
+          <div>
+            <h3 class="font-semibold text-lg">网络状态</h3>
+            <p class="text-text-muted text-xs">网络连接信息</p>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="hw-item">
+            <span class="hw-label">📡 网络类型</span>
+            <span class="hw-value" id="hw-net-type">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">⬇️ 下行速度</span>
+            <span class="hw-value" id="hw-net-down">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">📶 有效类型</span>
+            <span class="hw-value" id="hw-net-effective">检测中...</span>
+          </div>
+          <div class="hw-item">
+            <span class="hw-label">🔋 节省模式</span>
+            <span class="hw-value" id="hw-net-save">检测中...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 性能测试页 ========== -->
+  <section id="page-benchmark" class="page-section hidden">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold text-gradient">性能跑分测试</h2>
+        <p class="text-text-muted text-sm mt-1">对 CPU / GPU / 内存进行压力测试</p>
+      </div>
+      <button id="startBenchBtn" class="btn-glow text-sm py-2.5 px-5" onclick="startBenchmark()">
+        🚀 开始跑分
+      </button>
+    </div>
+
+    <!-- 测试进度 -->
+    <div class="glass-card rounded-xl p-6 mb-6" id="benchProgressCard">
+      <div class="flex items-center justify-between mb-3">
+        <span class="font-medium" id="benchCurrentTask">点击"开始跑分"启动测试</span>
+        <span class="text-text-muted text-sm score-number" id="benchProgressText">0%</span>
+      </div>
+      <div class="progress-bar mb-5">
+        <div class="progress-fill" id="benchProgressBar" style="width: 0%"></div>
+      </div>
+
+      <!-- 步骤列表 -->
+      <div class="grid sm:grid-cols-3 gap-4">
+        <div class="step-item" id="step-cpu">
+          <div class="text-sm font-medium mb-1">🧠 CPU 性能测试</div>
+          <div class="text-xs text-text-muted">质数计算 + 排序算法</div>
+        </div>
+        <div class="step-item" id="step-memory">
+          <div class="text-sm font-medium mb-1">💾 内存性能测试</div>
+          <div class="text-xs text-text-muted">数组读写速度</div>
+        </div>
+        <div class="step-item" id="step-gpu">
+          <div class="text-sm font-medium mb-1">🎮 GPU 性能测试</div>
+          <div class="text-xs text-text-muted">WebGL 粒子渲染</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 跑分结果 -->
+    <div class="grid md:grid-cols-3 gap-6 mb-6">
+      <!-- CPU 分数 -->
+      <div class="glass-card rounded-xl p-6 text-center relative overflow-hidden">
+        <div class="text-text-muted text-sm mb-2">🧠 CPU 得分</div>
+        <div class="text-5xl font-bold text-gradient score-number mb-2" id="score-cpu">--</div>
+        <div class="text-text-muted text-xs mb-4" id="score-cpu-rank">--</div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="score-cpu-bar" style="width: 0%; background: linear-gradient(90deg, hsl(260, 90%, 65%), hsl(280, 90%, 70%));"></div>
+        </div>
+      </div>
+      <!-- GPU 分数 -->
+      <div class="glass-card rounded-xl p-6 text-center relative overflow-hidden">
+        <div class="text-text-muted text-sm mb-2">🎮 GPU 得分</div>
+        <div class="text-5xl font-bold text-gradient score-number mb-2" id="score-gpu">--</div>
+        <div class="text-text-muted text-xs mb-4" id="score-gpu-rank">--</div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="score-gpu-bar" style="width: 0%; background: linear-gradient(90deg, hsl(200, 95%, 60%), hsl(180, 90%, 60%));"></div>
+        </div>
+      </div>
+      <!-- 内存分数 -->
+      <div class="glass-card rounded-xl p-6 text-center relative overflow-hidden">
+        <div class="text-text-muted text-sm mb-2">💾 内存得分</div>
+        <div class="text-5xl font-bold text-gradient score-number mb-2" id="score-memory">--</div>
+        <div class="text-text-muted text-xs mb-4" id="score-memory-rank">--</div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="score-memory-bar" style="width: 0%; background: linear-gradient(90deg, hsl(150, 80%, 55%), hsl(180, 80%, 55%));"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 总分卡片 -->
+    <div class="glass-card rounded-xl p-8 text-center relative overflow-hidden">
+      <div class="scan-line"></div>
+      <div class="text-text-muted text-base mb-2">🏆 综合性能总分</div>
+      <div class="text-7xl md:text-8xl font-bold text-gradient score-number mb-3" id="score-total">--</div>
+      <div class="flex items-center justify-center gap-3 mb-4">
+        <span class="rating-badge bg-primary/10 text-primary border border-primary/30" id="score-rating-badge">
+          ⚡ 待评测
+        </span>
+        <span class="text-text-muted text-sm" id="score-percentile">--</span>
+      </div>
+      <p class="text-text-muted text-sm max-w-xl mx-auto" id="score-desc">
+        完成跑分后将显示综合性能评价
+      </p>
+    </div>
+
+    <!-- GPU 测试画布（隐藏，用于跑分） -->
+    <canvas id="gpuTestCanvas" width="800" height="600" style="display:none;"></canvas>
+  </section>
+
+  <!-- ========== AI 评估页 ========== -->
+  <section id="page-ai-eval" class="page-section hidden">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold text-gradient">AI 智能评估</h2>
+        <p class="text-text-muted text-sm mt-1">基于硬件配置与跑分的智能分析报告</p>
+      </div>
+      <button class="px-4 py-2 rounded-lg border border-border bg-surface-2 hover:bg-surface-2/80 text-sm transition-colors" onclick="runAIAnalysis()">
+        🔄 重新评估
+      </button>
+    </div>
+
+    <!-- 顶部：评级总览 -->
+    <div class="glass-card rounded-2xl p-8 mb-6 relative overflow-hidden">
+      <div class="scan-line" style="animation-duration: 4s;"></div>
+      <div class="grid md:grid-cols-2 gap-8 items-center">
+        <div class="text-center md:text-left">
+          <div class="text-text-muted text-sm mb-2">🤖 AI 综合评级</div>
+          <div class="text-6xl md:text-7xl font-bold text-gradient mb-4" id="ai-rating-title">--</div>
+          <div class="flex flex-wrap gap-2 mb-4 justify-center md:justify-start" id="ai-tags">
+            <!-- 标签动态生成 -->
+          </div>
+          <p class="text-text-muted text-sm leading-relaxed" id="ai-summary">
+            完成硬件检测与跑分后，AI 将为你生成专业的电脑评估报告。
+          </p>
+        </div>
+        <!-- 雷达图 -->
+        <div class="flex justify-center">
+          <div class="w-full max-w-sm">
+            <canvas id="radarChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 详细分析 -->
+    <div class="grid md:grid-cols-2 gap-6 mb-6">
+      <!-- 优势 -->
+      <div class="glass-card rounded-xl p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-lg bg-success/15 border border-success/30 flex items-center justify-center text-lg">✅</div>
+          <h3 class="font-semibold text-lg">配置优势</h3>
+        </div>
+        <ul class="space-y-3 text-sm" id="ai-strengths">
+          <li class="text-text-muted">等待检测数据...</li>
+        </ul>
+      </div>
+      <!-- 短板 -->
+      <div class="glass-card rounded-xl p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-lg bg-warning/15 border border-warning/30 flex items-center justify-center text-lg">⚠️</div>
+          <h3 class="font-semibold text-lg">性能短板</h3>
+        </div>
+        <ul class="space-y-3 text-sm" id="ai-weaknesses">
+          <li class="text-text-muted">等待检测数据...</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 适用场景 -->
+    <div class="glass-card rounded-xl p-6 mb-6">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-lg bg-secondary/15 border border-secondary/30 flex items-center justify-center text-lg">🎯</div>
+        <h3 class="font-semibold text-lg">适用场景建议</h3>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" id="ai-scenarios">
+        <!-- 动态生成 -->
+      </div>
+    </div>
+
+    <!-- 升级建议 -->
+    <div class="glass-card rounded-xl p-6">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center text-lg">💡</div>
+        <h3 class="font-semibold text-lg">升级建议</h3>
+      </div>
+      <ul class="space-y-3 text-sm" id="ai-upgrades">
+        <li class="text-text-muted">等待检测数据...</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<!-- Footer -->
+<footer class="border-t border-border/50 mt-16">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="grid md:grid-cols-4 gap-8 mb-8">
+      <div class="md:col-span-2">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-xl">⚡</div>
+          <div>
+            <h3 class="font-bold text-gradient text-lg">超能检测</h3>
+            <p class="text-[11px] text-text-muted">SUPER DETECT</p>
+          </div>
+        </div>
+        <p class="text-text-muted text-sm leading-relaxed max-w-md">
+          基于浏览器 API 的纯前端电脑性能检测工具，无需安装任何软件，打开网页即可全面了解你的电脑配置与性能水平。
+        </p>
+      </div>
+      <div>
+        <h4 class="font-semibold mb-3 text-sm">功能模块</h4>
+        <ul class="space-y-2 text-sm text-text-muted">
+          <li class="hover:text-text cursor-pointer transition-colors" onclick="switchTab('hardware')">🔧 硬件信息检测</li>
+          <li class="hover:text-text cursor-pointer transition-colors" onclick="switchTab('benchmark')">🚀 性能跑分测试</li>
+          <li class="hover:text-text cursor-pointer transition-colors" onclick="switchTab('ai-eval')">🤖 AI 智能评估</li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="font-semibold mb-3 text-sm">关于</h4>
+        <ul class="space-y-2 text-sm text-text-muted">
+          <li>📅 版本 v1.0.0</li>
+          <li>🔒 纯前端 · 数据不上传</li>
+          <li>⚡ 检测结果仅供参考</li>
+        </ul>
+      </div>
+    </div>
+    <div class="border-t border-border/50 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <p class="text-text-muted text-xs">
+        © 2025 超能检测 Super Detect. 基于浏览器 API 构建，检测结果仅供参考。
+      </p>
+      <div class="flex items-center gap-4 text-text-muted text-xs">
+        <span class="flex items-center gap-1.5">
+          <span class="pulse-dot" style="width:6px;height:6px;"></span>
+          服务正常
+        </span>
+        <span>Made with ⚡ by 超能实验室</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+ *  超能检测 - 电脑性能检测工具
+ *  纯前端实现，基于浏览器 API
+ * ============================================================ */
+
+// ===== 全局状态 =====
+const state = {
+  hardware: {},       // 硬件信息
+  scores: {           // 跑分结果
+    cpu: 0,
+    gpu: 0,
+    memory: 0,
+    total: 0
+  },
+  isBenchmarking: false,
+  radarChart: null
+};
+
+// ===== 工具函数：数字滚动动画 =====
+function animateNumber(element, target, duration = 1500, suffix = '') {
+  const start = 0;
+  const startTime = performance.now();
+  function update(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    // easeOutExpo
+    const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+    const current = Math.floor(start + (target - start) * eased);
+    element.textContent = current.toLocaleString() + suffix;
+    if (progress < 1) requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+}
+
+// ===== 粒子背景 =====
+(function initParticles() {
+  const canvas = document.getElementById('particleCanvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  let w, h;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // 初始化粒子
+  const count = Math.min(60, Math.floor(window.innerWidth / 20));
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: (Math.random() - 0.5) * 0.3,
+      r: Math.random() * 1.5 + 0.5,
+      hue: 240 + Math.random() * 60
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    // 连线
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 120) {
+          ctx.strokeStyle = `hsla(${particles[i].hue}, 80%, 65%, ${0.15 * (1 - dist / 120)})`;
+          ctx.lineWidth = 0.5;
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.stroke();
+        }
+      }
+    }
+    // 粒子
+    particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.x < 0 || p.x > w) p.vx *= -1;
+      if (p.y < 0 || p.y > h) p.vy *= -1;
+      ctx.fillStyle = `hsla(${p.hue}, 90%, 70%, 0.6)`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ===== Tab 切换 =====
+function switchTab(tabName) {
+  // 更新导航
+  document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.classList.toggle('active', tab.dataset.tab === tabName);
+  });
+  // 切换页面
+  const pages = ['home', 'hardware', 'benchmark', 'ai-eval'];
+  pages.forEach(p => {
+    const el = document.getElementById('page-' + p);
+    if (el) {
+      if (p === tabName) {
+        el.classList.remove('hidden');
+        // 重放入场动画
+        el.style.animation = 'none';
+        el.offsetHeight; // 触发 reflow
+        el.style.animation = '';
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+  });
+  // 更新状态
+  setStatus('已切换至 ' + document.querySelector(`.nav-tab[data-tab="${tabName}"]`).textContent.trim());
+}
+
+// 绑定 Tab 点击
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+});
+
+// ===== 设置状态文字 =====
+function setStatus(text) {
+  const el = document.getElementById('statusText');
+  if (el) el.textContent = text;
+}
+
+/* ============================================================
+ *  硬件信息检测模块
+ * ============================================================ */
+
+// 解析浏览器信息
+function parseBrowser() {
+  const ua = navigator.userAgent;
+  let name = '未知', version = '未知', engine = '未知';
+
+  if (ua.includes('Edg/')) {
+    name = 'Microsoft Edge';
+    version = ua.match(/Edg\/([\d.]+)/)?.[1] || '未知';
+    engine = 'Blink';
+  } else if (ua.includes('Chrome') && !ua.includes('Edg')) {
+    name = 'Google Chrome';
+    version = ua.match(/Chrome\/([\d.]+)/)?.[1] || '未知';
+    engine = 'Blink';
+  } else if (ua.includes('Firefox')) {
+    name = 'Mozilla Firefox';
+    version = ua.match(/Firefox\/([\d.]+)/)?.[1] || '未知';
+    engine = 'Gecko';
+  } else if (ua.includes('Safari') && !ua.includes('Chrome')) {
+    name = 'Apple Safari';
+    version = ua.match(/Version\/([\d.]+)/)?.[1] || '未知';
+    engine = 'WebKit';
+  } else if (ua.includes('OPR') || ua.includes('Opera')) {
+    name = 'Opera';
+    version = (ua.match(/OPR\/([\d.]+)/) || ua.match(/Version\/([\d.]+)/))?.[1] || '未知';
+    engine = 'Blink';
+  }
+
+  return { name, version, engine };
+}
+
+// 解析操作系统
+function parseOS() {
+  const ua = navigator.userAgent;
+  const platform = navigator.platform || '未知';
+  let type = '未知', version = '未知';
+
+  if (ua.includes('Windows NT 10')) {
+    type = 'Windows';
+    version = ua.includes('Windows NT 10.0') ? '10/11' : '10';
+  } else if (ua.includes('Windows')) {
+    type = 'Windows';
+    const m = ua.match(/Windows NT ([\d.]+)/);
+    version = m ? m[1] : '未知版本';
+  } else if (ua.includes('Mac OS X')) {
+    type = 'macOS';
+    const m = ua.match(/Mac OS X ([\d_.]+)/);
+    version = m ? m[1].replace(/_/g, '.') : '未知';
+  } else if (ua.includes('Linux')) {
+    type = 'Linux';
+    version = '发行版未知';
+  } else if (ua.includes('Android')) {
+    type = 'Android';
+    const m = ua.match(/Android ([\d.]+)/);
+    version = m ? m[1] : '未知';
+  } else if (ua.includes('iPhone') || ua.includes('iPad')) {
+    type = ua.includes('iPad') ? 'iPadOS' : 'iOS';
+    const m = ua.match(/OS ([\d_]+)/);
+    version = m ? m[1].replace(/_/g, '.') : '未知';
+  } else if (ua.includes('CrOS')) {
+    type = 'Chrome OS';
+    version = '未知';
+  }
+
+  return { type, version, platform };
+}
+
+// 获取 GPU 信息
+function getGPUInfo() {
+  const result = { vendor: '未知', renderer: '未知', model: '未知', webgl: '不支持' };
+  try {
+    const canvas = document.createElement('canvas');
+    let gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (!gl) return result;
+
+    result.webgl = gl instanceof WebGL2RenderingContext ? 'WebGL 2.0' : 'WebGL 1.0';
+
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    if (debugInfo) {
+      result.vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) || '未知';
+      result.renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '未知';
+      // 提取显卡型号
+      const renderer = result.renderer;
+      // NVIDIA
+      if (renderer.includes('NVIDIA') || /nvidia/i.test(renderer)) {
+        const match = renderer.match(/(?:NVIDIA|GeForce|RTX|GTX)\s*[^/\\]+/i);
+        result.model = match ? match[0].trim() : 'NVIDIA 显卡';
+      }
+      // AMD / Radeon
+      else if (renderer.includes('AMD') || renderer.includes('Radeon') || /radeon/i.test(renderer)) {
+        const match = renderer.match(/(?:AMD|Radeon)\s*[^/\\]+/i);
+        result.model = match ? match[0].trim() : 'AMD 显卡';
+      }
+      // Intel
+      else if (renderer.includes('Intel') || /intel/i.test(renderer)) {
+        const match = renderer.match(/Intel[^/\\]+/i);
+        result.model = match ? match[0].trim() : 'Intel 核显';
+      }
+      // Apple
+      else if (renderer.includes('Apple') || /apple/i.test(renderer)) {
+        result.model = 'Apple GPU';
+      }
+      // 其他
+      else {
+        result.model = renderer.split('/')[0].trim();
+      }
+    } else {
+      result.vendor = gl.getParameter(gl.VENDOR) || '未知';
+      result.renderer = gl.getParameter(gl.RENDERER) || '未知';
+      result.model = result.renderer;
+    }
+  } catch (e) {
+    console.warn('GPU 检测失败:', e);
+  }
+  return result;
+}
+
+// 估算 CPU 主频
+async function estimateCPUSpeed() {
+  // 用一段计算密集型任务估算相对性能
+  const iterations = 500000;
+  const start = performance.now();
+  let sum = 0;
+  for (let i = 0; i < iterations; i++) {
+    sum += Math.sqrt(i) * Math.sin(i);
+  }
+  const elapsed = performance.now() - start;
+  // 粗略估算：以 100ms 完成 50万次运算为 3GHz 基准
+  const estimatedGHz = (3.0 * 100 / elapsed).toFixed(2);
+  return {
+    ghz: estimatedGHz,
+    opsPerMs: Math.round(iterations / elapsed)
+  };
+}
+
+// 检测存储
+async function getStorageInfo() {
+  const result = { total: '未知', used: '未知', free: '未知' };
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const estimate = await navigator.storage.estimate();
+      const totalBytes = estimate.quota || 0;
+      const usedBytes = estimate.usage || 0;
+      const freeBytes = totalBytes - usedBytes;
+
+      const fmt = (b) => {
+        if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';
+        if (b >= 1024 ** 2) return (b / 1024 ** 2).toFixed(1) + ' MB';
+        if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+        return b + ' B';
+      };
+
+      result.total = fmt(totalBytes);
+      result.used = fmt(usedBytes);
+      result.free = fmt(freeBytes);
+    }
+  } catch (e) {
+    console.warn('存储检测失败:', e);
+  }
+  return result;
+}
+
+// 获取网络信息
+function getNetworkInfo() {
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!conn) {
+    return { type: '不支持', down: '未知', effective: '未知', saveData: '未知' };
+  }
+  return {
+    type: conn.type || '未知',
+    down: conn.downlink ? conn.downlink + ' Mbps' : '未知',
+    effective: conn.effectiveType || '未知',
+    saveData: conn.saveData ? '已开启' : '未开启'
+  };
+}
+
+// 主检测函数
+async function detectHardware() {
+  setStatus('正在检测硬件信息...');
+
+  // CPU 信息
+  const cores = navigator.hardwareConcurrency || '未知';
+  const cpuSpeed = await estimateCPUSpeed();
+  const platform = navigator.platform || '';
+  let arch = '未知';
+  if (platform.includes('64') || navigator.userAgent.includes('Win64') || navigator.userAgent.includes('x64') || navigator.userAgent.includes('x86_64')) {
+    arch = 'x86_64 (64位)';
+  } else if (platform.includes('32') || platform.includes('x86')) {
+    arch = 'x86 (32位)';
+  } else if (platform.includes('arm') || platform.includes('ARM')) {
+    arch = 'ARM';
+  } else if (navigator.userAgent.includes('aarch64') || navigator.userAgent.includes('arm64')) {
+    arch = 'ARM64';
+  }
+
+  // 根据核心数和性能估算 CPU 级别
+  let cpuModel = '未知处理器';
+  const opsPerCore = cpuSpeed.opsPerMs / (typeof cores === 'number' ? cores : 4);
+  if (opsPerCore > 8000) cpuModel = '高端旗舰级处理器';
+  else if (opsPerCore > 5000) cpuModel = '中高端处理器';
+  else if (opsPerCore > 3000) cpuModel = '主流级处理器';
+  else if (opsPerCore > 1500) cpuModel = '入门级处理器';
+  else cpuModel = '低功耗处理器';
+
+  state.hardware.cpu = {
+    model: cpuModel,
+    cores: cores,
+    speed: cpuSpeed.ghz + ' GHz (估算)',
+    arch: arch,
+    opsPerMs: cpuSpeed.opsPerMs
+  };
+
+  // GPU
+  const gpu = getGPUInfo();
+  state.hardware.gpu = gpu;
+
+  // 内存
+  const memory = navigator.deviceMemory || '未知';
+  state.hardware.ram = {
+    total: memory !== '未知' ? memory + ' GB' : '不支持检测',
+    type: 'DDR 系列 (浏览器无法精确检测)'
+  };
+
+  // 系统
+  const os = parseOS();
+  state.hardware.os = os;
+
+  // 浏览器
+  const browser = parseBrowser();
+  state.hardware.browser = browser;
+
+  // 屏幕
+  state.hardware.screen = {
+    res: screen.width + ' × ' + screen.height,
+    dpr: (window.devicePixelRatio || 1).toFixed(2) + 'x',
+    depth: (screen.colorDepth || 24) + ' bit',
+    viewport: window.innerWidth + ' × ' + window.innerHeight
+  };
+
+  // 网络
+  state.hardware.network = getNetworkInfo();
+
+  // 存储（异步）
+  getStorageInfo().then(storage => {
+    state.hardware.storage = storage;
+    document.getElementById('hw-storage-total').textContent = storage.total;
+    document.getElementById('hw-storage-used').textContent = storage.used;
+    document.getElementById('hw-storage-free').textContent = storage.free;
+  });
+
+  // 更新 UI
+  updateHardwareUI();
+  updateQuickInfo();
+  setStatus('硬件检测完成');
+}
+
+// 更新硬件信息 UI
+function updateHardwareUI() {
+  const h = state.hardware;
+
+  // CPU
+  document.getElementById('hw-cpu-model').textContent = h.cpu.model;
+  document.getElementById('hw-cpu-cores').textContent = h.cpu.cores + ' 线程';
+  document.getElementById('hw-cpu-speed').textContent = h.cpu.speed;
+  document.getElementById('hw-cpu-arch').textContent = h.cpu.arch;
+
+  // GPU
+  document.getElementById('hw-gpu-model').textContent = h.gpu.model;
+  document.getElementById('hw-gpu-vendor').textContent = h.gpu.vendor;
+  document.getElementById('hw-gpu-renderer').textContent = h.gpu.renderer;
+  document.getElementById('hw-gpu-webgl').textContent = h.gpu.webgl;
+
+  // 内存
+  document.getElementById('hw-ram-total').textContent = h.ram.total;
+  document.getElementById('hw-ram-type').textContent = h.ram.type;
+
+  // 系统
+  document.getElementById('hw-os-type').textContent = h.os.type;
+  document.getElementById('hw-os-version').textContent = h.os.version;
+  document.getElementById('hw-os-lang').textContent = navigator.language || '未知';
+  document.getElementById('hw-os-platform').textContent = h.os.platform;
+
+  // 浏览器
+  document.getElementById('hw-browser-name').textContent = h.browser.name;
+  document.getElementById('hw-browser-version').textContent = h.browser.version;
+  document.getElementById('hw-browser-engine').textContent = h.browser.engine;
+  document.getElementById('hw-browser-cookie').textContent = navigator.cookieEnabled ? '已启用' : '未启用';
+
+  // 屏幕
+  document.getElementById('hw-screen-res').textContent = h.screen.res;
+  document.getElementById('hw-screen-dpr').textContent = h.screen.dpr;
+  document.getElementById('hw-screen-depth').textContent = h.screen.depth;
+  document.getElementById('hw-screen-viewport').textContent = h.screen.viewport;
+
+  // 网络
+  document.getElementById('hw-net-type').textContent = h.network.type;
+  document.getElementById('hw-net-down').textContent = h.network.down;
+  document.getElementById('hw-net-effective').textContent = h.network.effective;
+  document.getElementById('hw-net-save').textContent = h.network.saveData;
+}
+
+// 更新首页快速信息
+function updateQuickInfo() {
+  const h = state.hardware;
+  document.getElementById('quickOS').textContent = h.os.type + ' ' + h.os.version;
+  document.getElementById('quickCPU').textContent = h.cpu.cores + ' 核心 / ' + h.cpu.speed;
+  document.getElementById('quickRAM').textContent = h.ram.total;
+}
+
+/* ============================================================
+ *  性能测试模块
+ * ============================================================ */
+
+// CPU 跑分：质数计算 + 排序
+function benchmarkCPU() {
+  return new Promise(resolve => {
+    const startTime = performance.now();
+    let primeCount = 0;
+    const max = 200000;
+
+    // 埃氏筛法计算质数
+    const sieve = new Uint8Array(max + 1);
+    for (let i = 2; i <= max; i++) {
+      if (!sieve[i]) {
+        primeCount++;
+        for (let j = i * i; j <= max; j += i) {
+          sieve[j] = 1;
+        }
+      }
+    }
+
+    // 排序测试
+    const arr = [];
+    for (let i = 0; i < 50000; i++) arr.push(Math.random());
+    arr.sort((a, b) => a - b);
+
+    // 矩阵运算
+    const size = 80;
+    const m1 = [], m2 = [], result = [];
+    for (let i = 0; i < size; i++) {
+      m1[i] = []; m2[i] = []; result[i] = [];
+      for (let j = 0; j < size; j++) {
+        m1[i][j] = Math.random();
+        m2[i][j] = Math.random();
+        result[i][j] = 0;
+      }
+    }
+    for (let i = 0; i < size; i++) {
+      for (let j = 0; j < size; j++) {
+        let sum = 0;
+        for (let k = 0; k < size; k++) {
+          sum += m1[i][k] * m2[k][j];
+        }
+        result[i][j] = sum;
+      }
+    }
+
+    const elapsed = performance.now() - startTime;
+    // 分数计算：基准 2000ms = 10000 分
+    const score = Math.round(2000 / elapsed * 10000);
+    resolve({ score, elapsed: elapsed.toFixed(1), primeCount });
+  });
+}
+
+// 内存跑分：数组读写速度
+function benchmarkMemory() {
+  return new Promise(resolve => {
+    const startTime = performance.now();
+    const size = 10000000; // 1000 万
+    const arr = new Float64Array(size);
+
+    // 写入测试
+    for (let i = 0; i < size; i++) {
+      arr[i] = Math.random() * 1000;
+    }
+
+    // 读取 + 计算
+    let sum = 0;
+    for (let i = 0; i < size; i++) {
+      sum += arr[i];
+    }
+
+    // 随机访问
+    let randomSum = 0;
+    for (let i = 0; i < 2000000; i++) {
+      const idx = Math.floor(Math.random() * size);
+      randomSum += arr[idx];
+    }
+
+    // 复制
+    const copy = new Float64Array(size);
+    copy.set(arr);
+
+    const elapsed = performance.now() - startTime;
+    // 分数计算：基准 800ms = 10000 分
+    const score = Math.round(800 / elapsed * 10000);
+    resolve({ score, elapsed: elapsed.toFixed(1), sum: sum.toFixed(0) });
+  });
+}
+
+// GPU 跑分：WebGL 粒子系统
+function benchmarkGPU() {
+  return new Promise(resolve => {
+    const canvas = document.getElementById('gpuTestCanvas');
+    canvas.style.display = 'block';
+    canvas.width = 800;
+    canvas.height = 600;
+
+    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (!gl) {
+      canvas.style.display = 'none';
+      resolve({ score: 0, fps: 0, particles: 0 });
+      return;
+    }
+
+    // 着色器
+    const vertexShaderSource = `
+      attribute vec2 a_position;
+      attribute vec4 a_color;
+      attribute float a_size;
+      varying vec4 v_color;
+      void main() {
+        gl_Position = vec4(a_position, 0.0, 1.0);
+        gl_PointSize = a_size;
+        v_color = a_color;
+      }
+    `;
+    const fragmentShaderSource = `
+      precision mediump float;
+      varying vec4 v_color;
+      void main() {
+        float d = distance(gl_PointCoord, vec2(0.5));
+        if (d > 0.5) discard;
+        gl_FragColor = v_color;
+      }
+    `;
+
+    function createShader(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      return shader;
+    }
+
+    const vs = createShader(gl.VERTEX_SHADER, vertexShaderSource);
+    const fs = createShader(gl.FRAGMENT_SHADER, fragmentShaderSource);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.useProgram(program);
+
+    // 粒子数据
+    const particleCount = 20000;
+    const positions = new Float32Array(particleCount * 2);
+    const colors = new Float32Array(particleCount * 4);
+    const sizes = new Float32Array(particleCount);
+    const velocities = [];
+
+    for (let i = 0; i < particleCount; i++) {
+      positions[i * 2] = (Math.random() - 0.5) * 2;
+      positions[i * 2 + 1] = (Math.random() - 0.5) * 2;
+      colors[i * 4] = Math.random() * 0.5 + 0.5;
+      colors[i * 4 + 1] = Math.random() * 0.3 + 0.3;
+      colors[i * 4 + 2] = Math.random() * 0.8 + 0.2;
+      colors[i * 4 + 3] = 0.8;
+      sizes[i] = Math.random() * 3 + 1;
+      velocities.push({
+        x: (Math.random() - 0.5) * 0.02,
+        y: (Math.random() - 0.5) * 0.02
+      });
+    }
+
+    const posBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+    const posLoc = gl.getAttribLocation(program, 'a_position');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    const colorBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, colors, gl.STATIC_DRAW);
+    const colorLoc = gl.getAttribLocation(program, 'a_color');
+    gl.enableVertexAttribArray(colorLoc);
+    gl.vertexAttribPointer(colorLoc, 4, gl.FLOAT, false, 0, 0);
+
+    const sizeBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, sizes, gl.STATIC_DRAW);
+    const sizeLoc = gl.getAttribLocation(program, 'a_size');
+    gl.enableVertexAttribArray(sizeLoc);
+    gl.vertexAttribPointer(sizeLoc, 1, gl.FLOAT, false, 0, 0);
+
+    gl.viewport(0, 0, 800, 600);
+    gl.clearColor(0.05, 0.05, 0.1, 1.0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+    // 跑 3 秒测 FPS
+    const duration = 3000;
+    const startTime = performance.now();
+    let frames = 0;
+
+    function render() {
+      const elapsed = performance.now() - startTime;
+      if (elapsed >= duration) {
+        const fps = Math.round(frames / (duration / 1000));
+        // 分数：60fps * 20000粒子 = 10000 分基准
+        const score = Math.round(fps / 60 * 10000);
+        canvas.style.display = 'none';
+        resolve({ score, fps, particles: particleCount });
+        return;
+      }
+
+      // 更新粒子
+      for (let i = 0; i < particleCount; i++) {
+        positions[i * 2] += velocities[i].x;
+        positions[i * 2 + 1] += velocities[i].y;
+        if (positions[i * 2] > 1 || positions[i * 2] < -1) velocities[i].x *= -1;
+        if (positions[i * 2 + 1] > 1 || positions[i * 2 + 1] < -1) velocities[i].y *= -1;
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
+
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.POINTS, 0, particleCount);
+
+      frames++;
+      requestAnimationFrame(render);
+    }
+    render();
+  });
+}
+
+// 获取分数等级文字
+function getScoreRank(score, type) {
+  if (score >= 15000) return '旗舰级';
+  if (score >= 10000) return '性能级';
+  if (score >= 6000) return '主流级';
+  if (score >= 3000) return '入门级';
+  return '偏低';
+}
+
+// 主跑分函数
+async function startBenchmark() {
+  if (state.isBenchmarking) return;
+  state.isBenchmarking = true;
+
+  const btn = document.getElementById('startBenchBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ 测试中...';
+
+  setStatus('性能测试进行中...');
+
+  // 重置步骤状态
+  ['cpu', 'memory', 'gpu'].forEach(s => {
+    const el = document.getElementById('step-' + s);
+    el.classList.remove('done', 'active');
+  });
+  ['score-cpu', 'score-gpu', 'score-memory', 'score-total'].forEach(id => {
+    document.getElementById(id).textContent = '--';
+  });
+  ['score-cpu-bar', 'score-gpu-bar', 'score-memory-bar'].forEach(id => {
+    document.getElementById(id).style.width = '0%';
+  });
+
+  const progressBar = document.getElementById('benchProgressBar');
+  const progressText = document.getElementById('benchProgressText');
+  const currentTask = document.getElementById('benchCurrentTask');
+
+  // 1. CPU 测试
+  document.getElementById('step-cpu').classList.add('active');
+  currentTask.textContent = '🧠 正在测试 CPU 性能...';
+  progressBar.style.width = '10%';
+  progressText.textContent = '10%';
+
+  await new Promise(r => setTimeout(r, 500)); // 缓冲
+  const cpuResult = await benchmarkCPU();
+
+  // 动画进度到 40%
+  progressBar.style.width = '40%';
+  progressText.textContent = '40%';
+  document.getElementById('step-cpu').classList.remove('active');
+  document.getElementById('step-cpu').classList.add('done');
+
+  state.scores.cpu = cpuResult.score;
+  document.getElementById('score-cpu-rank').textContent = getScoreRank(cpuResult.score, 'cpu');
+  animateNumber(document.getElementById('score-cpu'), cpuResult.score);
+  setTimeout(() => {
+    document.getElementById('score-cpu-bar').style.width = Math.min(100, cpuResult.score / 200) + '%';
+  }, 200);
+
+  // 2. 内存测试
+  document.getElementById('step-memory').classList.add('active');
+  currentTask.textContent = '💾 正在测试内存性能...';
+  progressBar.style.width = '45%';
+  progressText.textContent = '45%';
+
+  await new Promise(r => setTimeout(r, 300));
+  const memResult = await benchmarkMemory();
+
+  progressBar.style.width = '70%';
+  progressText.textContent = '70%';
+  document.getElementById('step-memory').classList.remove('active');
+  document.getElementById('step-memory').classList.add('done');
+
+  state.scores.memory = memResult.score;
+  document.getElementById('score-memory-rank').textContent = getScoreRank(memResult.score, 'memory');
+  animateNumber(document.getElementById('score-memory'), memResult.score);
+  setTimeout(() => {
+    document.getElementById('score-memory-bar').style.width = Math.min(100, memResult.score / 200) + '%';
+  }, 200);
+
+  // 3. GPU 测试
+  document.getElementById('step-gpu').classList.add('active');
+  currentTask.textContent = '🎮 正在测试 GPU 性能...';
+  progressBar.style.width = '75%';
+  progressText.textContent = '75%';
+
+  await new Promise(r => setTimeout(r, 300));
+  const gpuResult = await benchmarkGPU();
+
+  progressBar.style.width = '100%';
+  progressText.textContent = '100%';
+  document.getElementById('step-gpu').classList.remove('active');
+  document.getElementById('step-gpu').classList.add('done');
+
+  state.scores.gpu = gpuResult.score;
+  document.getElementById('score-gpu-rank').textContent = getScoreRank(gpuResult.score, 'gpu');
+  animateNumber(document.getElementById('score-gpu'), gpuResult.score);
+  setTimeout(() => {
+    document.getElementById('score-gpu-bar').style.width = Math.min(100, gpuResult.score / 200) + '%';
+  }, 200);
+
+  // 计算总分
+  const total = Math.round(
+    state.scores.cpu * 0.4 +
+    state.scores.gpu * 0.4 +
+    state.scores.memory * 0.2
+  );
+  state.scores.total = total;
+
+  currentTask.textContent = '✅ 测试完成！';
+  animateNumber(document.getElementById('score-total'), total);
+
+  // 更新评级徽章
+  const rating = getOverallRating(total);
+  const badge = document.getElementById('score-rating-badge');
+  badge.textContent = rating.icon + ' ' + rating.label;
+  badge.className = 'rating-badge border ' + rating.badgeClass;
+
+  document.getElementById('score-percentile').textContent = '超越约 ' + rating.percentile + '% 的设备';
+  document.getElementById('score-desc').textContent = rating.desc;
+
+  // 更新首页分数环
+  updateHomeScore(total);
+
+  btn.disabled = false;
+  btn.textContent = '🔄 重新跑分';
+  state.isBenchmarking = false;
+  setStatus('性能测试完成');
+
+  // 自动跳转到 AI 评估
+  setTimeout(() => {
+    runAIAnalysis();
+    switchTab('ai-eval');
+  }, 1500);
+}
+
+// 更新首页分数环
+function updateHomeScore(score) {
+  const ring = document.getElementById('scoreRing');
+  const maxScore = 20000;
+  const percent = Math.min(score / maxScore, 1);
+  const circumference = 2 * Math.PI * 85; // 534
+  ring.style.strokeDashoffset = circumference * (1 - percent);
+
+  animateNumber(document.getElementById('homeTotalScore'), score);
+
+  const rating = getOverallRating(score);
+  document.getElementById('homeRating').textContent = rating.icon + ' ' + rating.label;
+}
+
+// 获取综合评级
+function getOverallRating(totalScore) {
+  if (totalScore >= 15000) {
+    return {
+      label: '发烧友级',
+      icon: '🔥',
+      level: 5,
+      percentile: 95,
+      badgeClass: 'bg-danger/15 text-danger border-danger/30',
+      desc: '你的电脑性能属于顶级水平，无论是 3A 大作、视频剪辑还是 3D 渲染都能轻松应对，堪称性能怪兽！'
+    };
+  }
+  if (totalScore >= 11000) {
+    return {
+      label: '旗舰级',
+      icon: '👑',
+      level: 4,
+      percentile: 85,
+      badgeClass: 'bg-accent/15 text-accent border-accent/30',
+      desc: '旗舰级性能配置，畅玩各类大型游戏和专业创作软件，多任务处理游刃有余。'
+    };
+  }
+  if (totalScore >= 7000) {
+    return {
+      label: '性能级',
+      icon: '⚡',
+      level: 3,
+      percentile: 65,
+      badgeClass: 'bg-primary/15 text-primary border-primary/30',
+      desc: '性能级电脑，能够流畅运行大多数游戏和办公软件，满足日常娱乐与轻度创作需求。'
+    };
+  }
+  if (totalScore >= 4000) {
+    return {
+      label: '主流级',
+      icon: '✨',
+      level: 2,
+      percentile: 40,
+      badgeClass: 'bg-secondary/15 text-secondary border-secondary/30',
+      desc: '主流级性能，日常办公、影音娱乐、轻度游戏都能胜任，是大多数用户的选择。'
+    };
+  }
+  return {
+    label: '入门级',
+    icon: '🌱',
+    level: 1,
+    percentile: 15,
+    badgeClass: 'bg-success/15 text-success border-success/30',
+    desc: '入门级配置，适合日常办公、网页浏览和视频播放等基础使用场景。'
+  };
+}
+
+/* ============================================================
+ *  AI 评估模块
+ * ============================================================ */
+
+function runAIAnalysis() {
+  // 确保硬件已检测
+  if (!state.hardware.cpu) detectHardware();
+
+  const scores = state.scores;
+  const hw = state.hardware;
+
+  // 计算总分（如果还没跑过分，用硬件估算）
+  let total = scores.total;
+  if (!total) {
+    // 基于硬件估算分数
+    const estCpu = (hw.cpu?.opsPerMs || 3000) / 5000 * 8000;
+    const estGpu = 5000; // 默认
+    const estMem = (parseFloat(hw.ram?.total) || 8) / 16 * 8000;
+    total = Math.round(estCpu * 0.4 + estGpu * 0.4 + estMem * 0.2);
+    scores.cpu = scores.cpu || Math.round(estCpu);
+    scores.gpu = scores.gpu || Math.round(estGpu);
+    scores.memory = scores.memory || Math.round(estMem);
+    scores.total = total;
+  }
+
+  const rating = getOverallRating(total);
+
+  // 更新标题
+  document.getElementById('ai-rating-title').textContent = rating.icon + ' ' + rating.label;
+  document.getElementById('ai-summary').textContent = rating.desc;
+
+  // 生成标签
+  const tags = [];
+  if (scores.cpu >= 10000) tags.push({ text: '强 CPU', color: 'primary' });
+  if (scores.gpu >= 10000) tags.push({ text: '强 GPU', color: 'secondary' });
+  if (scores.memory >= 10000) tags.push({ text: '大内存', color: 'success' });
+  if (parseFloat(hw.ram?.total) >= 16) tags.push({ text: '16GB+ 内存', color: 'accent' });
+  if (hw.gpu?.webgl?.includes('2.0')) tags.push({ text: 'WebGL 2.0', color: 'warning' });
+  if (tags.length === 0) tags.push({ text: '均衡配置', color: 'text-muted' });
+
+  const tagsContainer = document.getElementById('ai-tags');
+  tagsContainer.innerHTML = tags.map(t =>
+    `<span class="px-3 py-1 rounded-full text-xs font-medium bg-${t.color}/10 text-${t.color} border border-${t.color}/30">${t.text}</span>`
+  ).join('');
+
+  // 优势分析
+  const strengths = [];
+  const weaknesses = [];
+
+  // CPU 分析
+  if (scores.cpu >= 10000) {
+    strengths.push('💪 <strong>CPU 性能强劲</strong>：处理器计算能力出色，多任务处理和复杂运算毫无压力。');
+  } else if (scores.cpu >= 6000) {
+    strengths.push('👍 <strong>CPU 性能主流</strong>：处理器能够应对大多数日常应用和游戏需求。');
+  } else {
+    weaknesses.push('⚠️ <strong>CPU 性能偏弱</strong>：处理器性能可能成为大型软件和游戏的瓶颈。');
+  }
+
+  // GPU 分析
+  if (scores.gpu >= 10000) {
+    strengths.push('🎮 <strong>GPU 性能优秀</strong>：显卡渲染能力强，3A 游戏和图形创作都能流畅运行。');
+  } else if (scores.gpu >= 6000) {
+    strengths.push('🎯 <strong>GPU 性能够用</strong>：显卡能够满足主流游戏和日常图形处理需求。');
+  } else {
+    weaknesses.push('🖼️ <strong>GPU 性能一般</strong>：显卡性能有限，不适合大型 3D 游戏和专业图形工作。');
+  }
+
+  // 内存分析
+  const ramGB = parseFloat(hw.ram?.total);
+  if (ramGB >= 16) {
+    strengths.push('💾 <strong>内存充足</strong>：大容量内存支持多任务并行，大型软件也不会捉襟见肘。');
+  } else if (ramGB >= 8) {
+    strengths.push('📦 <strong>内存够用</strong>：8GB 内存能够满足日常办公和娱乐需求。');
+  } else {
+    weaknesses.push('🧩 <strong>内存偏小</strong>：内存容量不足可能导致多任务时卡顿，建议升级。');
+  }
+
+  // 存储分析
+  const storageTotal = hw.storage?.total;
+  if (storageTotal && storageTotal.includes('GB')) {
+    const gb = parseFloat(storageTotal);
+    if (gb >= 500) {
+      strengths.push('💿 <strong>存储空间充裕</strong>：浏览器可用存储空间充足，数据存储无忧。');
+    }
+  }
+
+  // 屏幕分析
+  const dpr = parseFloat(hw.screen?.dpr);
+  if (dpr >= 2) {
+    strengths.push('🖼️ <strong>高分辨率屏幕</strong>：高像素密度屏幕显示效果细腻，视觉体验佳。');
+  }
+
+  // 如果短板为空，加一个通用建议
+  if (weaknesses.length === 0) {
+    weaknesses.push('💡 <strong>暂无明显短板</strong>：你的电脑配置均衡，各项性能都在良好水平以上。');
+  }
+
+  document.getElementById('ai-strengths').innerHTML = strengths.map(s =>
+    `<li class="flex gap-2"><span class="text-success mt-0.5">●</span><span class="text-text-muted">${s}</span></li>`
+  ).join('');
+
+  document.getElementById('ai-weaknesses').innerHTML = weaknesses.map(w =>
+    `<li class="flex gap-2"><span class="text-warning mt-0.5">●</span><span class="text-text-muted">${w}</span></li>`
+  ).join('');
+
+  // 适用场景
+  const allScenarios = [
+    { icon: '📝', name: '办公学习', desc: '文档/表格/演示', minLevel: 1 },
+    { icon: '🎬', name: '影音娱乐', desc: '视频/音乐/直播', minLevel: 1 },
+    { icon: '🌐', name: '网页浏览', desc: '多标签页冲浪', minLevel: 1 },
+    { icon: '🎮', name: '网络游戏', desc: 'LOL/CS2/原神', minLevel: 2 },
+    { icon: '🎨', name: '平面设计', desc: 'PS/AI/Figma', minLevel: 2 },
+    { icon: '🎬', name: '视频剪辑', desc: 'PR/剪映/达芬奇', minLevel: 3 },
+    { icon: '🎮', name: '3A 大作', desc: '赛博朋克/黑神话', minLevel: 4 },
+    { icon: '🧊', name: '3D 建模', desc: 'Blender/C4D/Maya', minLevel: 4 },
+    { icon: '🤖', name: 'AI 推理', desc: '本地大模型/AI绘图', minLevel: 4 },
+    { icon: '💻', name: '程序开发', desc: '编译/虚拟机/Docker', minLevel: 3 },
+    { icon: '📊', name: '数据分析', desc: 'Excel/Python/SQL', minLevel: 2 },
+    { icon: '🎙️', name: '直播推流', desc: 'OBS/多平台直播', minLevel: 3 },
+  ];
+
+  const matchedScenarios = allScenarios.filter(s => s.minLevel <= rating.level).slice(0, 8);
+  const scenariosContainer = document.getElementById('ai-scenarios');
+  scenariosContainer.innerHTML = matchedScenarios.map(s => `
+    <div class="p-4 rounded-xl bg-surface-2/50 border border-border/50 hover:border-primary/40 transition-colors">
+      <div class="text-2xl mb-2">${s.icon}</div>
+      <div class="font-medium text-sm mb-1">${s.name}</div>
+      <div class="text-text-muted text-xs">${s.desc}</div>
+    </div>
+  `).join('');
+
+  // 升级建议
+  const upgrades = [];
+  if (scores.cpu < 6000) {
+    upgrades.push('🔧 <strong>升级 CPU</strong>：如果主板支持，更换更高性能的处理器可显著提升整体速度。');
+  }
+  if (scores.gpu < 6000 && hw.gpu?.model?.includes('Intel')) {
+    upgrades.push('🎮 <strong>增加独立显卡</strong>：核显性能有限，加装独显可大幅提升游戏和图形处理能力。');
+  } else if (scores.gpu < 6000) {
+    upgrades.push('🎮 <strong>升级显卡</strong>：更换更高端的 GPU 可获得更好的游戏和图形性能。');
+  }
+  if (ramGB < 16) {
+    upgrades.push('💾 <strong>扩容内存</strong>：建议升级到 16GB 或以上，多任务体验会有明显改善。');
+  }
+  if (ramGB >= 8 && ramGB < 16) {
+    upgrades.push('💡 <strong>考虑升级到 32GB</strong>：如果经常使用大型软件或多开程序，32GB 内存会更从容。');
+  }
+  if (upgrades.length === 0) {
+    upgrades.push('🎉 <strong>配置已很均衡</strong>：你的电脑性能出色，短期内无需升级，尽情享受即可！');
+    upgrades.push('🔧 <strong>定期维护</strong>：保持系统更新、清理磁盘、检查散热，让电脑持续保持最佳状态。');
+  }
+
+  document.getElementById('ai-upgrades').innerHTML = upgrades.map(u =>
+    `<li class="flex gap-3 pb-3 border-b border-border/30 last:border-0 last:pb-0">
+      <span class="text-accent mt-0.5">●</span>
+      <span class="text-text-muted leading-relaxed">${u}</span>
+    </li>`
+  ).join('');
+
+  // 绘制雷达图
+  drawRadarChart();
+}
+
+// 绘制雷达图
+function drawRadarChart() {
+  const ctx = document.getElementById('radarChart').getContext('2d');
+
+  // 销毁旧图表
+  if (state.radarChart) {
+    state.radarChart.destroy();
+  }
+
+  const scores = state.scores;
+  const maxScore = 20000;
+
+  const data = {
+    labels: ['CPU 性能', 'GPU 性能', '内存性能', '存储能力', '显示效果', '综合体验'],
+    datasets: [{
+      label: '性能得分',
+      data: [
+        Math.min(100, (scores.cpu / maxScore) * 100),
+        Math.min(100, (scores.gpu / maxScore) * 100),
+        Math.min(100, (scores.memory / maxScore) * 100),
+        70, // 存储
+        75, // 显示
+        Math.min(100, (scores.total / maxScore) * 100)
+      ],
+      fill: true,
+      backgroundColor: 'hsla(260, 90%, 65%, 0.2)',
+      borderColor: 'hsl(260, 90%, 70%)',
+      pointBackgroundColor: 'hsl(260, 90%, 75%)',
+      pointBorderColor: '#fff',
+      pointHoverBackgroundColor: '#fff',
+      pointHoverBorderColor: 'hsl(260, 90%, 70%)',
+      borderWidth: 2,
+      pointRadius: 4,
+      pointHoverRadius: 6
+    }]
+  };
+
+  state.radarChart = new Chart(ctx, {
+    type: 'radar',
+    data: data,
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'hsla(240, 18%, 12%, 0.95)',
+          titleColor: 'hsl(220, 15%, 92%)',
+          bodyColor: 'hsl(220, 10%, 70%)',
+          borderColor: 'hsla(240, 15%, 28%, 0.8)',
+          borderWidth: 1,
+          padding: 12,
+          cornerRadius: 8,
+          callbacks: {
+            label: function(ctx) {
+              return ' 得分: ' + ctx.raw.toFixed(1) + ' / 100';
+            }
+          }
+        }
+      },
+      scales: {
+        r: {
+          angleLines: {
+            color: 'hsla(240, 15%, 30%, 0.5)'
+          },
+          grid: {
+            color: 'hsla(240, 15%, 28%, 0.5)'
+          },
+          pointLabels: {
+            color: 'hsl(220, 10%, 70%)',
+            font: { size: 11, weight: '500' }
+          },
+          ticks: {
+            display: false,
+            stepSize: 20
+          },
+          suggestedMin: 0,
+          suggestedMax: 100
+        }
+      },
+      animation: {
+        duration: 1500,
+        easing: 'easeOutQuart'
+      }
+    }
+  });
+}
+
+/* ============================================================
+ *  一键全测
+ * ============================================================ */
+async function startFullScan() {
+  // 先检测硬件
+  await detectHardware();
+  switchTab('benchmark');
+  // 延迟一下再跑分，让用户看到切换
+  setTimeout(() => {
+    startBenchmark();
+  }, 600);
+}
+
+/* ============================================================
+ *  页面初始化
+ * ============================================================ */
+window.addEventListener('DOMContentLoaded', () => {
+  // 自动开始硬件检测
+  setTimeout(() => {
+    detectHardware();
+  }, 500);
+});
+
+// 监听窗口大小变化，更新视口信息
+window.addEventListener('resize', () => {
+  if (state.hardware.screen) {
+    state.hardware.screen.viewport = window.innerWidth + ' × ' + window.innerHeight;
+    const el = document.getElementById('hw-screen-viewport');
+    if (el) el.textContent = state.hardware.screen.viewport;
+  }
+});
+</script>
+
+</body>
+</html>
